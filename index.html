@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AstroPedia 3D - Eksplorasi Tata Surya Interaktif</title>
+    
+    <!-- Google Fonts: Space Grotesk -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Space Grotesk"', 'sans-serif'],
+                    },
+                    colors: {
+                        space: {
+                            dark: '#02040a',
+                            panel: 'rgba(11, 19, 43, 0.6)',
+                            border: 'rgba(255, 255, 255, 0.15)',
+                            indigo: '#4f46e5',
+                            emerald: '#10b981',
+                            blue: '#3b82f6'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Custom CSS for Glassmorphism & Animations -->
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #02040a; color: white; }
+        
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.4);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5);
+        }
+
+        .glass-sidebar {
+            background: rgba(15, 23, 42, 0.3);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border-right: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        /* Custom Scrollbar for Chat & Info */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.2); rounded: 8px;}
+        ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 8px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.4); }
+
+        .typing-indicator span {
+            display: inline-block;
+            width: 6px; height: 6px;
+            background-color: white;
+            border-radius: 50%;
+            margin: 0 2px;
+            animation: bounce 1.4s infinite ease-in-out both;
+        }
+        .typing-indicator span:nth-child(1) { animation-delay: -0.32s; }
+        .typing-indicator span:nth-child(2) { animation-delay: -0.16s; }
+        @keyframes bounce { 0%, 80%, 100% { transform: scale(0); } 40% { transform: scale(1); } }
+        
+        /* Interactive marker over planets */
+        .planet-label {
+            position: absolute;
+            color: rgba(255,255,255,0.8);
+            font-size: 12px;
+            pointer-events: none;
+            transform: translate(-50%, -100%);
+            text-shadow: 0 0 4px rgba(0,0,0,0.8);
+        }
+    </style>
+
+    <!-- Three.js & Controls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="font-sans antialiased text-gray-100 flex h-screen w-screen selection:bg-space-indigo selection:text-white">
+
+    <!-- 3D Canvas Container -->
+    <div id="canvas-container" class="absolute inset-0 z-0"></div>
+
+    <!-- UI Overlay -->
+    <div class="relative z-10 flex h-full w-full pointer-events-none">
+        
+        <!-- Sidebar (80px) -->
+        <nav class="glass-sidebar w-20 h-full flex flex-col items-center py-8 justify-between pointer-events-auto shrink-0 transition-all">
+            <div class="flex flex-col items-center gap-8 w-full">
+                <div class="p-2 rounded-xl bg-gradient-to-br from-space-indigo to-space-blue shadow-lg shadow-space-indigo/20 mb-4 cursor-pointer" title="AstroPedia 3D">
+                    <i data-lucide="rocket" class="w-8 h-8 text-white"></i>
+                </div>
+                
+                <button onclick="switchTab('explore')" id="tab-explore" class="p-3 rounded-xl hover:bg-white/10 text-white/70 hover:text-white transition-all group relative">
+                    <i data-lucide="orbit" class="w-6 h-6"></i>
+                    <span class="absolute left-16 bg-space-panel px-3 py-1 rounded-md text-xs opacity-0 group-hover:opacity-100 transition-opacity border border-white/10 whitespace-nowrap">Tata Surya</span>
+                </button>
+                
+                <button onclick="switchTab('quiz')" id="tab-quiz" class="p-3 rounded-xl hover:bg-white/10 text-white/70 hover:text-white transition-all group relative">
+                    <i data-lucide="brain-circuit" class="w-6 h-6"></i>
+                    <span class="absolute left-16 bg-space-panel px-3 py-1 rounded-md text-xs opacity-0 group-hover:opacity-100 transition-opacity border border-white/10 whitespace-nowrap">Kuis Astronomi</span>
+                </button>
+
+                <button onclick="switchTab('team')" id="tab-team" class="p-3 rounded-xl hover:bg-white/10 text-white/70 hover:text-white transition-all group relative">
+                    <i data-lucide="users" class="w-6 h-6"></i>
+                    <span class="absolute left-16 bg-space-panel px-3 py-1 rounded-md text-xs opacity-0 group-hover:opacity-100 transition-opacity border border-white/10 whitespace-nowrap">Tim Developer</span>
+                </button>
+            </div>
+
+            <div class="flex flex-col items-center gap-4">
+                <button onclick="switchTab('ai')" id="tab-ai" class="p-3 rounded-xl bg-space-indigo/20 hover:bg-space-indigo/40 text-space-indigo hover:text-white transition-all group relative border border-space-indigo/30">
+                    <i data-lucide="bot" class="w-6 h-6"></i>
+                    <span class="absolute left-16 bg-space-panel px-3 py-1 rounded-md text-xs opacity-0 group-hover:opacity-100 transition-opacity border border-white/10 whitespace-nowrap">Astro AI</span>
+                </button>
+            </div>
+        </nav>
+
+        <!-- Main Content Area -->
+        <main class="flex-1 relative h-full">
+            
+            <!-- Floating Header -->
+            <header class="absolute top-6 left-6 pointer-events-none">
+                <h1 class="text-3xl font-bold tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400">AstroPedia 3D</h1>
+                <p class="text-sm text-white/60 mt-1">Eksplorasi Tata Surya Interaktif</p>
+                <p class="text-xs text-white/40 mt-1 flex items-center gap-1"><i data-lucide="mouse" class="w-3 h-3"></i> Scroll untuk Zoom, Drag untuk Rotasi, Klik Planet</p>
+            </header>
+
+            <!-- Planet Encyclopedia Panel -->
+            <div id="planet-panel" class="absolute top-6 right-6 w-80 glass-panel rounded-2xl p-6 pointer-events-auto transform translate-x-[120%] transition-transform duration-500 ease-out flex flex-col max-h-[90vh] overflow-hidden">
+                <div class="flex justify-between items-start mb-4">
+                    <div>
+                        <h2 id="p-name" class="text-2xl font-bold text-white mb-1">Nama Planet</h2>
+                        <span id="p-type" class="px-2 py-1 text-[10px] font-semibold tracking-wider uppercase rounded-full bg-space-indigo/30 text-blue-300 border border-space-indigo/50">Tipe Planet</span>
+                    </div>
+                    <button onclick="closePlanetPanel()" class="text-white/50 hover:text-white transition-colors p-1 bg-white/5 rounded-lg hover:bg-white/10">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+                
+                <div class="overflow-y-auto pr-2 pb-2">
+                    <p id="p-desc" class="text-sm text-white/80 leading-relaxed mb-6 italic">Deskripsi planet...</p>
+                    
+                    <div class="space-y-4">
+                        <div class="flex justify-between items-center border-b border-white/10 pb-2">
+                            <span class="text-xs text-white/50 flex items-center gap-2"><i data-lucide="moon" class="w-4 h-4"></i> Jumlah Satelit</span>
+                            <span id="p-moons" class="text-sm font-medium text-right">0</span>
+                        </div>
+                        <div class="flex justify-between items-center border-b border-white/10 pb-2">
+                            <span class="text-xs text-white/50 flex items-center gap-2"><i data-lucide="scale" class="w-4 h-4"></i> Massa</span>
+                            <span id="p-mass" class="text-sm font-medium text-right max-w-[120px]">0</span>
+                        </div>
+                        <div class="flex justify-between items-center border-b border-white/10 pb-2">
+                            <span class="text-xs text-white/50 flex items-center gap-2"><i data-lucide="magnet" class="w-4 h-4"></i> Gravitasi</span>
+                            <span id="p-gravity" class="text-sm font-medium text-right">0</span>
+                        </div>
+                        <div class="flex flex-col gap-1 border-b border-white/10 pb-2">
+                            <span class="text-xs text-white/50 flex items-center gap-2"><i data-lucide="lightbulb" class="w-4 h-4 text-yellow-400"></i> Fakta Unik</span>
+                            <span id="p-fact" class="text-xs text-white/80 italic leading-relaxed">Fakta...</span>
+                        </div>
+                    </div>
+
+                    <a id="p-youtube" href="#" target="_blank" class="mt-6 w-full py-2.5 bg-red-600 hover:bg-red-500 text-white rounded-xl font-medium transition-colors flex items-center justify-center gap-2 shadow-lg shadow-red-600/20">
+                        <i data-lucide="youtube" class="w-5 h-5"></i> Belajar di YouTube
+                    </a>
+                </div>
+            </div>
+
+            <!-- Quiz Panel -->
+            <div id="quiz-panel" class="absolute inset-0 m-auto w-[90%] max-w-lg h-fit glass-panel rounded-2xl p-8 pointer-events-auto opacity-0 scale-95 pointer-events-none transition-all duration-300 z-50">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-bold flex items-center gap-2"><i data-lucide="brain-circuit" class="w-6 h-6 text-space-emerald"></i> Latihan Astronomi</h2>
+                    <button onclick="switchTab('explore')" class="text-white/50 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+                </div>
+
+                <div id="quiz-content">
+                    <div class="flex justify-between text-xs text-white/60 mb-4 font-medium tracking-widest uppercase">
+                        <span id="quiz-progress">Soal 1 / 5</span>
+                        <span id="quiz-score-live">Skor: 0</span>
+                    </div>
+                    <div class="bg-white/5 rounded-xl p-6 mb-6 border border-white/10 shadow-inner">
+                        <h3 id="quiz-question" class="text-lg font-medium leading-snug">Memuat pertanyaan...</h3>
+                    </div>
+                    
+                    <div id="quiz-options" class="space-y-3">
+                        <!-- Options injected here -->
+                    </div>
+                </div>
+
+                <div id="quiz-result" class="hidden text-center py-8">
+                    <div class="inline-flex items-center justify-center w-20 h-20 rounded-full bg-space-emerald/20 text-space-emerald mb-4 border-4 border-space-emerald/30">
+                        <i data-lucide="award" class="w-10 h-10"></i>
+                    </div>
+                    <h3 class="text-2xl font-bold mb-2">Kuis Selesai!</h3>
+                    <p class="text-white/70 mb-6">Kamu mendapatkan skor <span id="final-score" class="text-white font-bold text-xl">0</span> dari 100.</p>
+                    <button onclick="startQuiz()" class="w-full py-3 bg-space-emerald hover:bg-emerald-500 text-white rounded-xl font-medium transition-colors flex items-center justify-center gap-2 shadow-lg shadow-space-emerald/20">
+                        <i data-lucide="rotate-ccw" class="w-5 h-5"></i> Main Lagi
+                    </button>
+                </div>
+            </div>
+
+            <!-- Team Panel -->
+            <div id="team-panel" class="absolute inset-0 m-auto w-[90%] max-w-md h-fit glass-panel rounded-2xl p-8 pointer-events-auto opacity-0 scale-95 pointer-events-none transition-all duration-300 z-50">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-bold flex items-center gap-2"><i data-lucide="users" class="w-6 h-6 text-space-blue"></i> Tim Developer</h2>
+                    <button onclick="switchTab('explore')" class="text-white/50 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+                </div>
+                
+                <p class="text-sm text-white/70 mb-6">Aplikasi AstroPedia 3D ini dikembangkan dan dipersembahkan oleh:</p>
+                
+                <div class="space-y-3">
+                    <div class="bg-white/5 border border-white/10 rounded-xl p-4 flex items-center gap-4 hover:bg-white/10 transition-colors">
+                        <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-500 to-indigo-500 flex items-center justify-center font-bold text-lg">M</div>
+                        <div>
+                            <p class="font-bold text-white">Muhammad Wira Utama Sukmawijaya</p>
+                            <p class="text-xs text-white/50">Developer</p>
+                        </div>
+                    </div>
+                    <div class="bg-white/5 border border-white/10 rounded-xl p-4 flex items-center gap-4 hover:bg-white/10 transition-colors">
+                        <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-emerald-500 to-teal-500 flex items-center justify-center font-bold text-lg">R</div>
+                        <div>
+                            <p class="font-bold text-white">Roy Achmad Aditio</p>
+                            <p class="text-xs text-white/50">Developer</p>
+                        </div>
+                    </div>
+                    <div class="bg-white/5 border border-white/10 rounded-xl p-4 flex items-center gap-4 hover:bg-white/10 transition-colors">
+                        <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-purple-500 to-pink-500 flex items-center justify-center font-bold text-lg">S</div>
+                        <div>
+                            <p class="font-bold text-white">Siti Nuraini</p>
+                            <p class="text-xs text-white/50">Developer</p>
+                        </div>
+                    </div>
+                    <div class="bg-white/5 border border-white/10 rounded-xl p-4 flex items-center gap-4 hover:bg-white/10 transition-colors">
+                        <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-orange-500 to-red-500 flex items-center justify-center font-bold text-lg">S</div>
+                        <div>
+                            <p class="font-bold text-white">Syfa</p>
+                            <p class="text-xs text-white/50">Developer</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- AI Chat Panel -->
+            <div id="ai-panel" class="absolute top-6 right-6 bottom-6 w-96 glass-panel rounded-2xl pointer-events-auto transform translate-x-[120%] transition-transform duration-500 ease-out flex flex-col z-40">
+                <div class="p-4 border-b border-white/10 flex justify-between items-center bg-white/5 rounded-t-2xl">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-full bg-gradient-to-tr from-space-indigo to-purple-500 flex items-center justify-center shadow-lg">
+                            <i data-lucide="bot" class="w-5 h-5 text-white"></i>
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-white text-sm">Astro AI</h3>
+                            <p class="text-[10px] text-space-emerald flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-space-emerald animate-pulse"></span> Online - Gemini 2.5</p>
+                        </div>
+                    </div>
+                    <button onclick="switchTab('explore')" class="text-white/50 hover:text-white p-2"><i data-lucide="x" class="w-5 h-5"></i></button>
+                </div>
+                
+                <div id="chat-box" class="flex-1 overflow-y-auto p-4 space-y-4 flex flex-col">
+                    <!-- Initial Message -->
+                    <div class="flex gap-3 max-w-[90%]">
+                        <div class="w-8 h-8 rounded-full bg-space-indigo/50 flex-shrink-0 flex items-center justify-center mt-1">
+                            <i data-lucide="bot" class="w-4 h-4"></i>
+                        </div>
+                        <div class="bg-white/10 border border-white/10 rounded-2xl rounded-tl-sm p-3 text-sm text-white/90 shadow-sm">
+                            Halo! Saya Astro AI. Ada yang ingin kamu tanyakan tentang tata surya, bintang, atau astronomi?
+                        </div>
+                    </div>
+                </div>
+
+                <div class="p-4 border-t border-white/10 bg-black/20 rounded-b-2xl">
+                    <form id="chat-form" class="relative flex items-center">
+                        <input type="text" id="chat-input" placeholder="Tanya tentang planet merah..." class="w-full bg-white/5 border border-white/20 rounded-xl py-3 pl-4 pr-12 text-sm text-white placeholder-white/40 focus:outline-none focus:border-space-indigo focus:ring-1 focus:ring-space-indigo transition-all" autocomplete="off" required>
+                        <button type="submit" class="absolute right-2 p-1.5 bg-space-indigo hover:bg-indigo-500 text-white rounded-lg transition-colors shadow-md">
+                            <i data-lucide="send" class="w-4 h-4"></i>
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- Application Logic -->
+    <script>
+        // Initialize Lucide Icons
+        lucide.createIcons();
+
+        // ==========================================
+        // 1. DATA KONTEN (ENSIKLOPEDIA & KUIS)
+        // ==========================================
+        const planetsData = {
+            'sun': { name: 'Matahari', type: 'Bintang Utama', desc: 'Pusat tata surya kita. Bola gas raksasa yang sangat panas dan menghasilkan cahaya serta energi bagi seluruh planet.', dist: '0 km', temp: '5.500 °C (Permukaan)', rot: '27 Hari Bumi', rev: '-', atm: 'Hidrogen, Helium', moons: 0, mass: '330.000 x Bumi', gravity: '274 m/s²', fact: 'Matahari menyumbang 99,86% dari total massa seluruh tata surya kita.', youtube: 'https://www.youtube.com/results?search_query=dokumenter+matahari+tata+surya', color: 0xffcc00, size: 4, distance: 0, speed: 0, emit: true },
+            'mercury': { name: 'Merkurius', type: 'Planet Terestrial', desc: 'Planet terkecil dan terdekat dari Matahari. Permukaannya penuh kawah seperti Bulan dan tidak memiliki atmosfer tebal.', dist: '57,9 Juta km', temp: '167 °C (-173 s/d 427)', rot: '59 Hari Bumi', rev: '88 Hari Bumi', atm: 'Eksosfer tipis', moons: 0, mass: '0.055 x Bumi', gravity: '3.7 m/s²', fact: 'Suhu siang dan malamnya adalah yang paling ekstrem (sangat drastis) di tata surya.', youtube: 'https://www.youtube.com/results?search_query=planet+merkurius+tata+surya', color: 0xaaaaaa, size: 0.4, distance: 8, speed: 0.02 },
+            'venus': { name: 'Venus', type: 'Planet Terestrial', desc: 'Planet terpanas karena efek rumah kaca dari atmosfernya yang sangat tebal. Ukurannya hampir sama dengan Bumi.', dist: '108,2 Juta km', temp: '464 °C', rot: '243 Hari Bumi (Mundur)', rev: '225 Hari Bumi', atm: 'Karbon Dioksida', moons: 0, mass: '0.815 x Bumi', gravity: '8.87 m/s²', fact: 'Satu-satunya planet di tata surya yang berputar berlawanan arah (retrograde).', youtube: 'https://www.youtube.com/results?search_query=planet+venus+tata+surya', color: 0xe3bb76, size: 0.9, distance: 12, speed: 0.015 },
+            'earth': { name: 'Bumi', type: 'Planet Terestrial', desc: 'Satu-satunya planet yang diketahui memiliki kehidupan dan air berwujud cair di permukaannya.', dist: '149,6 Juta km', temp: '15 °C', rot: '24 Jam', rev: '365,25 Hari', atm: 'Nitrogen, Oksigen', moons: 1, mass: '5.97 × 10²⁴ kg', gravity: '9.8 m/s²', fact: 'Sekitar 71% permukaan Bumi tertutup oleh lautan air.', youtube: 'https://www.youtube.com/results?search_query=planet+bumi+tata+surya', color: 0x3b82f6, size: 1, distance: 16, speed: 0.01 },
+            'mars': { name: 'Mars', type: 'Planet Terestrial', desc: 'Dikenal sebagai Planet Merah karena kandungan besi oksida di tanahnya. Memiliki gunung tertinggi di tata surya (Olympus Mons).', dist: '227,9 Juta km', temp: '-65 °C', rot: '24,6 Jam', rev: '687 Hari Bumi', atm: 'Karbon Dioksida tipis', moons: 2, mass: '0.107 x Bumi', gravity: '3.71 m/s²', fact: 'Memiliki gunung berapi terbesar di seluruh tata surya bernama Olympus Mons.', youtube: 'https://www.youtube.com/results?search_query=planet+mars+tata+surya', color: 0xef4444, size: 0.53, distance: 21, speed: 0.008 },
+            'jupiter': { name: 'Jupiter', type: 'Raksasa Gas', desc: 'Planet terbesar di tata surya. Memiliki Badai Merah Raksasa dan puluhan satelit alami.', dist: '778,5 Juta km', temp: '-110 °C', rot: '9,9 Jam', rev: '11,9 Tahun Bumi', atm: 'Hidrogen, Helium', moons: 95, mass: '318 x Bumi', gravity: '24.79 m/s²', fact: 'Gravitasinya yang masif sering melindungi Bumi dengan menyedot/membelokkan komet berbahaya.', youtube: 'https://www.youtube.com/results?search_query=planet+jupiter+tata+surya', color: 0xd8ca9d, size: 2.2, distance: 29, speed: 0.004 },
+            'saturn': { name: 'Saturnus', type: 'Raksasa Gas', desc: 'Terkenal dengan sistem cincinnya yang megah dan luas, terbuat dari bongkahan es dan batuan.', dist: '1,4 Miliar km', temp: '-140 °C', rot: '10,7 Jam', rev: '29,5 Tahun Bumi', atm: 'Hidrogen, Helium', moons: 146, mass: '95 x Bumi', gravity: '10.44 m/s²', fact: 'Satu-satunya planet yang kepadatan rata-ratanya lebih ringan dari air.', youtube: 'https://www.youtube.com/results?search_query=planet+saturnus+tata+surya', color: 0xfde047, size: 1.8, distance: 38, speed: 0.003, hasRings: true },
+            'uranus': { name: 'Uranus', type: 'Raksasa Es', desc: 'Planet yang sumbu rotasinya sangat miring sehingga tampak menggelinding menyamping saat mengelilingi Matahari.', dist: '2,9 Miliar km', temp: '-195 °C', rot: '17,2 Jam', rev: '84 Tahun Bumi', atm: 'Hidrogen, Metana', moons: 28, mass: '14.5 x Bumi', gravity: '8.69 m/s²', fact: 'Berotasi menyamping karena sumbu kemiringannya mencapai 98 derajat.', youtube: 'https://www.youtube.com/results?search_query=planet+uranus+tata+surya', color: 0x67e8f9, size: 1.3, distance: 46, speed: 0.002 },
+            'neptune': { name: 'Neptunus', type: 'Raksasa Es', desc: 'Planet terjauh di tata surya kita. Memiliki angin paling kencang dengan warna biru gelap karena gas metana.', dist: '4,5 Miliar km', temp: '-200 °C', rot: '16,1 Jam', rev: '165 Tahun Bumi', atm: 'Hidrogen, Metana', moons: 16, mass: '17 x Bumi', gravity: '11.15 m/s²', fact: 'Memiliki badai dan angin berkecepatan paling tinggi, mencapai 2.000 km/jam.', youtube: 'https://www.youtube.com/results?search_query=planet+neptunus+tata+surya', color: 0x2563eb, size: 1.2, distance: 53, speed: 0.001 }
+        };
+
+        const quizData = [
+            { q: "Planet manakah yang mendapat julukan sebagai 'Planet Merah'?", options: ["Venus", "Jupiter", "Mars", "Uranus"], ans: 2 },
+            { q: "Apa nama planet terbesar di Tata Surya kita?", options: ["Saturnus", "Matahari", "Neptunus", "Jupiter"], ans: 3 },
+            { q: "Berapa banyak satelit alami (Bulan) yang dimiliki planet Bumi?", options: ["0", "1", "2", "Lebih dari 10"], ans: 1 },
+            { q: "Planet mana yang terkenal dengan sistem cincinnya yang sangat jelas?", options: ["Saturnus", "Uranus", "Venus", "Mars"], ans: 0 },
+            { q: "Apa gas utama yang menyusun planet-planet Raksasa Gas seperti Jupiter?", options: ["Oksigen & Karbon Dioksida", "Nitrogen & Metana", "Hidrogen & Helium", "Besi Oksida"], ans: 2 }
+        ];
+
+        // ==========================================
+        // 2. THREE.JS ENGINE SETUP
+        // ==========================================
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        
+        // Camera
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 30, 60);
+
+        // Renderer
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        container.appendChild(renderer.domElement);
+
+        // Controls
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.minDistance = 10;
+        controls.maxDistance = 150;
+
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0x333333); // Soft ambient
+        scene.add(ambientLight);
+        
+        const pointLight = new THREE.PointLight(0xffffff, 2, 300); // Light from Sun
+        scene.add(pointLight);
+
+        // Starfield Background
+        function createStars() {
+            const starGeometry = new THREE.BufferGeometry();
+            const starCount = 3000;
+            const posArray = new Float32Array(starCount * 3);
+            for(let i = 0; i < starCount * 3; i++) {
+                posArray[i] = (Math.random() - 0.5) * 400; // Spread wide
+            }
+            starGeometry.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+            const starMaterial = new THREE.PointsMaterial({ size: 0.5, color: 0xffffff, transparent: true, opacity: 0.8 });
+            const starMesh = new THREE.Points(starGeometry, starMaterial);
+            scene.add(starMesh);
+        }
+        createStars();
+
+        // Create Celestial Bodies
+        const planetMeshes = [];
+        const planetObjects = {};
+
+        function createOrbit(radius) {
+            if(radius === 0) return;
+            const curve = new THREE.EllipseCurve(0, 0, radius, radius, 0, 2 * Math.PI, false, 0);
+            const points = curve.getPoints(100);
+            const geometry = new THREE.BufferGeometry().setFromPoints(points);
+            const material = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.15 });
+            const ellipse = new THREE.Line(geometry, material);
+            ellipse.rotation.x = Math.PI / 2; // Flat on XZ plane
+            scene.add(ellipse);
+        }
+
+        Object.keys(planetsData).forEach(key => {
+            const data = planetsData[key];
+            
+            // Orbit Ring
+            createOrbit(data.distance);
+
+            // Planet Pivot (for revolution)
+            const pivot = new THREE.Group();
+            scene.add(pivot);
+
+            // Planet Mesh
+            const geo = new THREE.SphereGeometry(data.size, 32, 32);
+            let mat;
+            if(data.emit) {
+                mat = new THREE.MeshBasicMaterial({ color: data.color }); // Sun doesn't need external light
+            } else {
+                mat = new THREE.MeshStandardMaterial({ 
+                    color: data.color, 
+                    roughness: 0.6,
+                    metalness: 0.1
+                });
+            }
+            
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.x = data.distance;
+            mesh.userData = { id: key, speed: data.speed }; // Store data for interaction
+            
+            // Special case: Saturn's Rings
+            if(data.hasRings) {
+                const ringGeo = new THREE.RingGeometry(data.size * 1.4, data.size * 2.2, 32);
+                const ringMat = new THREE.MeshBasicMaterial({ color: 0xaaaaaa, side: THREE.DoubleSide, transparent: true, opacity: 0.7 });
+                const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+                ringMesh.rotation.x = Math.PI / 2 + 0.3; // Tilt ring
+                mesh.add(ringMesh);
+            }
+
+            pivot.add(mesh);
+            planetMeshes.push(mesh);
+            planetObjects[key] = { pivot: pivot, mesh: mesh, speed: data.speed };
+        });
+
+        // Raycasting (Click interaction)
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+
+        window.addEventListener('click', (event) => {
+            // Ignore clicks on UI elements
+            if(event.target.tagName !== 'CANVAS') return;
+
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(planetMeshes);
+
+            if(intersects.length > 0) {
+                const clickedId = intersects[0].object.userData.id;
+                openPlanetPanel(clickedId);
+            }
+        });
+
+        // Window Resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Animation Loop
+        const clock = new THREE.Clock();
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = clock.getDelta();
+
+            // Rotate planets around Sun
+            Object.values(planetObjects).forEach(obj => {
+                if(obj.speed > 0) {
+                    obj.pivot.rotation.y += obj.speed;
+                }
+                // Self rotation
+                obj.mesh.rotation.y += 0.01;
+            });
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // ==========================================
+        // 3. UI STATE & LOGIC
+        // ==========================================
+        const planetPanel = document.getElementById('planet-panel');
+        const quizPanel = document.getElementById('quiz-panel');
+        const aiPanel = document.getElementById('ai-panel');
+        const teamPanel = document.getElementById('team-panel');
+
+        function switchTab(tab) {
+            // Reset active states
+            ['explore', 'quiz', 'ai', 'team'].forEach(t => {
+                const btn = document.getElementById(`tab-${t}`);
+                if(btn) {
+                    btn.classList.remove('bg-white/20', 'text-white');
+                    if(t !== 'ai') btn.classList.add('text-white/70');
+                }
+            });
+            
+            // Set active
+            const activeBtn = document.getElementById(`tab-${tab}`);
+            if(activeBtn && tab !== 'ai') {
+                activeBtn.classList.add('bg-white/20', 'text-white');
+                activeBtn.classList.remove('text-white/70');
+            }
+
+            // Manage Panels
+            if(tab === 'explore') {
+                quizPanel.classList.add('opacity-0', 'scale-95', 'pointer-events-none');
+                teamPanel.classList.add('opacity-0', 'scale-95', 'pointer-events-none');
+                closeAiPanel();
+            } else if (tab === 'quiz') {
+                closePlanetPanel();
+                closeAiPanel();
+                teamPanel.classList.add('opacity-0', 'scale-95', 'pointer-events-none');
+                quizPanel.classList.remove('opacity-0', 'scale-95', 'pointer-events-none');
+                startQuiz();
+            } else if (tab === 'team') {
+                closePlanetPanel();
+                closeAiPanel();
+                quizPanel.classList.add('opacity-0', 'scale-95', 'pointer-events-none');
+                teamPanel.classList.remove('opacity-0', 'scale-95', 'pointer-events-none');
+            } else if (tab === 'ai') {
+                closePlanetPanel();
+                quizPanel.classList.add('opacity-0', 'scale-95', 'pointer-events-none');
+                teamPanel.classList.add('opacity-0', 'scale-95', 'pointer-events-none');
+                openAiPanel();
+            }
+        }
+
+        // --- Planet Panel Logic ---
+        function openPlanetPanel(id) {
+            const data = planetsData[id];
+            if(!data) return;
+
+            document.getElementById('p-name').innerText = data.name;
+            document.getElementById('p-type').innerText = data.type;
+            document.getElementById('p-desc').innerText = data.desc;
+            document.getElementById('p-dist').innerText = data.dist;
+            document.getElementById('p-temp').innerText = data.temp;
+            document.getElementById('p-rot').innerText = data.rot;
+            document.getElementById('p-rev').innerText = data.rev;
+            document.getElementById('p-atm').innerText = data.atm;
+            document.getElementById('p-moons').innerText = data.moons;
+            document.getElementById('p-mass').innerText = data.mass;
+            document.getElementById('p-gravity').innerText = data.gravity;
+            document.getElementById('p-fact').innerText = data.fact;
+            document.getElementById('p-youtube').href = data.youtube;
+
+            planetPanel.classList.remove('translate-x-[120%]');
+            
+            // Focus camera somewhat near planet (optional enhancement)
+            // For simplicity, we just show UI.
+        }
+
+        function closePlanetPanel() {
+            planetPanel.classList.add('translate-x-[120%]');
+        }
+
+        // --- Quiz Logic ---
+        let currentQIndex = 0;
+        let quizScore = 0;
+
+        function startQuiz() {
+            currentQIndex = 0;
+            quizScore = 0;
+            document.getElementById('quiz-result').classList.add('hidden');
+            document.getElementById('quiz-content').classList.remove('hidden');
+            loadQuestion();
+        }
+
+        function loadQuestion() {
+            if(currentQIndex >= quizData.length) {
+                showQuizResult();
+                return;
+            }
+
+            const q = quizData[currentQIndex];
+            document.getElementById('quiz-progress').innerText = `Soal ${currentQIndex + 1} / ${quizData.length}`;
+            document.getElementById('quiz-score-live').innerText = `Skor: ${quizScore * 20}`;
+            document.getElementById('quiz-question').innerText = q.q;
+            
+            const optionsDiv = document.getElementById('quiz-options');
+            optionsDiv.innerHTML = '';
+
+            q.options.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = 'w-full text-left p-4 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 hover:border-white/30 transition-all focus:outline-none flex justify-between items-center group';
+                btn.innerHTML = `<span>${opt}</span> <i data-lucide="circle" class="w-5 h-5 text-white/30 group-hover:text-white/60"></i>`;
+                btn.onclick = () => handleAnswer(idx, q.ans, btn);
+                optionsDiv.appendChild(btn);
+            });
+            lucide.createIcons();
+        }
+
+        function handleAnswer(selected, correct, btnElement) {
+            // Disable all buttons
+            const buttons = document.getElementById('quiz-options').querySelectorAll('button');
+            buttons.forEach(b => { b.disabled = true; b.classList.remove('hover:bg-white/10', 'hover:border-white/30'); });
+
+            if(selected === correct) {
+                btnElement.classList.add('bg-emerald-500/20', 'border-emerald-500/50', 'text-emerald-300');
+                btnElement.innerHTML = `<span>${btnElement.innerText}</span> <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-400"></i>`;
+                quizScore++;
+            } else {
+                btnElement.classList.add('bg-red-500/20', 'border-red-500/50', 'text-red-300');
+                btnElement.innerHTML = `<span>${btnElement.innerText}</span> <i data-lucide="x-circle" class="w-5 h-5 text-red-400"></i>`;
+                // Show correct one
+                buttons[correct].classList.add('border-emerald-500/50', 'text-emerald-300');
+                buttons[correct].innerHTML = `<span>${buttons[correct].innerText}</span> <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-400"></i>`;
+            }
+            lucide.createIcons();
+
+            setTimeout(() => {
+                currentQIndex++;
+                loadQuestion();
+            }, 1500);
+        }
+
+        function showQuizResult() {
+            document.getElementById('quiz-content').classList.add('hidden');
+            document.getElementById('quiz-result').classList.remove('hidden');
+            document.getElementById('final-score').innerText = quizScore * 20;
+        }
+
+        // --- AI Chat Logic (Gemini API) ---
+        const apiKey = "AIzaSyD1Qy5ubX1TjXlTOtXS1OPU1nEo-0zA-Kg"; // API Key injected here by system environment
+        const chatForm = document.getElementById('chat-form');
+        const chatInput = document.getElementById('chat-input');
+        const chatBox = document.getElementById('chat-box');
+
+        function openAiPanel() {
+            aiPanel.classList.remove('translate-x-[120%]');
+            setTimeout(() => chatInput.focus(), 500);
+        }
+
+        function closeAiPanel() {
+            aiPanel.classList.add('translate-x-[120%]');
+        }
+
+        function addMessage(text, isUser = false) {
+            const wrapper = document.createElement('div');
+            wrapper.className = `flex gap-3 max-w-[90%] ${isUser ? 'ml-auto flex-row-reverse' : ''}`;
+            
+            const icon = isUser ? 
+                `<div class="w-8 h-8 rounded-full bg-emerald-500/50 flex-shrink-0 flex items-center justify-center mt-1"><i data-lucide="user" class="w-4 h-4"></i></div>` : 
+                `<div class="w-8 h-8 rounded-full bg-space-indigo/50 flex-shrink-0 flex items-center justify-center mt-1"><i data-lucide="bot" class="w-4 h-4"></i></div>`;
+            
+            const bubbleClasses = isUser ? 
+                `bg-space-indigo text-white border border-space-indigo rounded-2xl rounded-tr-sm p-3 text-sm shadow-md` : 
+                `bg-white/10 border border-white/10 rounded-2xl rounded-tl-sm p-3 text-sm text-white/90 shadow-sm`;
+
+            wrapper.innerHTML = `
+                ${icon}
+                <div class="${bubbleClasses}">${text}</div>
+            `;
+            
+            chatBox.appendChild(wrapper);
+            lucide.createIcons();
+            scrollToBottom();
+        }
+
+        function showTyping() {
+            const id = 'typing-' + Date.now();
+            const wrapper = document.createElement('div');
+            wrapper.id = id;
+            wrapper.className = `flex gap-3 max-w-[90%]`;
+            wrapper.innerHTML = `
+                <div class="w-8 h-8 rounded-full bg-space-indigo/50 flex-shrink-0 flex items-center justify-center mt-1"><i data-lucide="bot" class="w-4 h-4"></i></div>
+                <div class="bg-white/10 border border-white/10 rounded-2xl rounded-tl-sm px-4 py-3 text-sm shadow-sm typing-indicator">
+                    <span></span><span></span><span></span>
+                </div>
+            `;
+            chatBox.appendChild(wrapper);
+            lucide.createIcons();
+            scrollToBottom();
+            return id;
+        }
+
+        function removeTyping(id) {
+            const el = document.getElementById(id);
+            if(el) el.remove();
+        }
+
+        function scrollToBottom() {
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        async function fetchGeminiAI(prompt) {
+            if(!apiKey) return "API Key Gemini belum disetel. Integrasi AI dinonaktifkan sementara.";
+
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                systemInstruction: { parts: [{ text: "Berperan sebagai asisten astronomi bernama Astro AI yang memberikan jawaban singkat (maksimal 3 kalimat), ramah, dan edukatif dalam Bahasa Indonesia." }] }
+            };
+
+            const retries = 5;
+            const delays = [1000, 2000, 4000, 8000, 16000];
+
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    
+                    if (!response.ok) throw new Error('Network response was not ok');
+                    
+                    const data = await response.json();
+                    if(data.candidates && data.candidates[0].content.parts[0].text) {
+                        return data.candidates[0].content.parts[0].text;
+                    } else {
+                        throw new Error('Invalid response format');
+                    }
+                } catch (error) {
+                    if (i === retries - 1) {
+                        return "Maaf, Astro AI sedang mengalami gangguan koneksi ke ruang angkasa. Coba lagi nanti ya!";
+                    }
+                    await new Promise(res => setTimeout(res, delays[i]));
+                }
+            }
+        }
+
+        chatForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const text = chatInput.value.trim();
+            if(!text) return;
+
+            chatInput.value = '';
+            addMessage(text, true);
+            
+            const typingId = showTyping();
+            
+            const responseText = await fetchGeminiAI(text);
+            
+            removeTyping(typingId);
+            // Simple markdown parser for basic bolding generated by AI
+            const formattedText = responseText.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
+            addMessage(formattedText, false);
+        });
+
+        // Initialize active tab visual
+        switchTab('explore');
+
+    </script>
+</body>
+</html>
